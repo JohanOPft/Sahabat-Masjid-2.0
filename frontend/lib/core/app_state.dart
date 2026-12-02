@@ -1,5 +1,6 @@
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
+import 'dart:typed_data';
 import 'api_client.dart';
 
 class AppState extends ChangeNotifier {
@@ -16,7 +17,9 @@ class AppState extends ChangeNotifier {
   List<dynamic> expenses = [];
   List<dynamic> confirmations = [];
   List<dynamic> reports = [];
+  List<dynamic> cashMovements = [];
   Map<String, dynamic>? cashAccount;
+  Map<String, dynamic>? mosqueProfile;
 
   Future<void> initialize() async {
     isAuthenticated = await api.hasAccessToken();
@@ -37,6 +40,7 @@ class AppState extends ChangeNotifier {
       refreshConfirmations(),
       refreshReports(),
       refreshCashAccount(),
+      refreshMosqueProfile(),
     ]);
   }
 
@@ -64,9 +68,11 @@ class AppState extends ChangeNotifier {
   }
 
   Future<void> refreshDonations() async {
-    if (!isConnected || !isAuthenticated) return;
+    if (!isConnected) return;
     try {
-      donations = await api.getList('/api/v1/donations/');
+      donations = await api.getList(
+        isAuthenticated ? '/api/v1/donations/' : '/api/v1/donations/public/',
+      );
       notifyListeners();
     } on DioException {
       errorMessage = 'Donasi gagal dimuat dari server.';
@@ -75,9 +81,11 @@ class AppState extends ChangeNotifier {
   }
 
   Future<void> refreshExpenses() async {
-    if (!isConnected || !isAuthenticated) return;
+    if (!isConnected) return;
     try {
-      expenses = await api.getList('/api/v1/expenses/');
+      expenses = await api.getList(
+        isAuthenticated ? '/api/v1/expenses/' : '/api/v1/expenses/public/',
+      );
       notifyListeners();
     } on DioException {
       errorMessage = 'Pengeluaran gagal dimuat dari server.';
@@ -110,12 +118,28 @@ class AppState extends ChangeNotifier {
   }
 
   Future<void> refreshCashAccount() async {
-    if (!isConnected || !isAuthenticated) return;
+    if (!isConnected) return;
     try {
-      cashAccount = await api.getObject('/api/v1/cash/');
+      final summary = await api.getObject('/api/v1/cash/public/');
+      cashAccount = Map<String, dynamic>.from(summary['account'] as Map);
+      cashMovements = List<dynamic>.from(summary['movements'] as List);
       notifyListeners();
     } on DioException {
       errorMessage = 'Saldo kas gagal dimuat dari server.';
+      notifyListeners();
+    }
+  }
+
+  Future<void> refreshMosqueProfile() async {
+    if (!isConnected) return;
+    try {
+      final profiles = await api.getList('/api/v1/mosque-profile/');
+      mosqueProfile = profiles.isEmpty
+          ? null
+          : Map<String, dynamic>.from(profiles.first as Map);
+      notifyListeners();
+    } on DioException {
+      mosqueProfile = null;
       notifyListeners();
     }
   }
@@ -137,6 +161,7 @@ class AppState extends ChangeNotifier {
         refreshConfirmations(),
         refreshReports(),
         refreshCashAccount(),
+        refreshMosqueProfile(),
       ]);
       notifyListeners();
       return true;
@@ -155,9 +180,23 @@ class AppState extends ChangeNotifier {
     final revoked = await api.logout();
     isAuthenticated = false;
     role = null;
+    activities = [];
+    donations = [];
+    expenses = [];
+    confirmations = [];
+    reports = [];
+    cashAccount = null;
+    cashMovements = [];
     errorMessage =
         revoked ? null : 'Token lokal dihapus; pencabutan server gagal.';
     notifyListeners();
+    await Future.wait([
+      refreshActivities(),
+      refreshDonations(),
+      refreshExpenses(),
+      refreshReports(),
+      refreshCashAccount(),
+    ]);
   }
 
   Future<bool> createDonation(Map<String, dynamic> data) async {
@@ -206,6 +245,47 @@ class AppState extends ChangeNotifier {
     } catch (_) {
       errorMessage =
           'Konfirmasi gagal dikirim. Periksa data dan kode referensi.';
+      notifyListeners();
+      return false;
+    }
+  }
+
+  Future<bool> submitPublicMoneyDonation(
+    Map<String, dynamic> data,
+    Uint8List proof,
+    String filename,
+  ) async {
+    try {
+      await api.upload(
+        '/api/v1/donation-confirmations/',
+        data,
+        proof,
+        filename,
+      );
+      return true;
+    } catch (_) {
+      errorMessage = 'Donasi gagal dikirim. Periksa bukti pembayaran dan data.';
+      notifyListeners();
+      return false;
+    }
+  }
+
+  Future<bool> updateQrisImage(Uint8List bytes, String filename) async {
+    final profile = mosqueProfile;
+    if (profile == null || !isAuthenticated || role != 'TAKMIR') return false;
+    try {
+      await api.upload(
+        '/api/v1/mosque-profile/${profile['id']}/',
+        const {},
+        bytes,
+        filename,
+        fileField: 'qris_image',
+        method: 'PATCH',
+      );
+      await refreshMosqueProfile();
+      return true;
+    } catch (_) {
+      errorMessage = 'Gambar QRIS gagal diperbarui.';
       notifyListeners();
       return false;
     }

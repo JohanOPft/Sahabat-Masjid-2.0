@@ -1,5 +1,8 @@
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
 import 'core/app_state.dart';
 import 'core/api_client.dart';
@@ -54,42 +57,52 @@ class _DashboardPageState extends State<DashboardPage> {
     (Icons.calendar_month_rounded, 'Kegiatan'),
     (Icons.volunteer_activism_rounded, 'Donasi'),
     (Icons.receipt_long_rounded, 'Pengeluaran'),
+    (Icons.account_balance_rounded, 'Kas'),
     (Icons.bar_chart_rounded, 'Laporan'),
     (Icons.fact_check_rounded, 'Konfirmasi'),
   ];
 
   @override
   Widget build(BuildContext context) {
+    final state = context.watch<AppState>();
+    final pageIndex =
+        !state.isAuthenticated && selectedIndex > 5 ? 0 : selectedIndex;
     final isMobile = MediaQuery.sizeOf(context).width < 760;
     final isTablet = MediaQuery.sizeOf(context).width < 1100;
 
     return Scaffold(
       drawer: isMobile
           ? Drawer(
-              child:
-                  AppSidebar(selectedIndex: selectedIndex, onSelect: _select))
+              child: AppSidebar(
+              selectedIndex: pageIndex,
+              onSelect: _select,
+              isAuthenticated: state.isAuthenticated,
+              role: state.role,
+            ))
           : null,
       body: Row(
         children: [
           if (!isMobile)
             AppSidebar(
-              selectedIndex: selectedIndex,
+              selectedIndex: pageIndex,
               onSelect: _select,
               compact: isTablet,
+              isAuthenticated: state.isAuthenticated,
+              role: state.role,
             ),
           Expanded(
             child: Column(
               children: [
                 TopHeader(
                   isMobile: isMobile,
-                  title: navItems[selectedIndex].$2,
+                  title: navItems[pageIndex].$2,
                 ),
                 Expanded(
                   child: AnimatedSwitcher(
                     duration: const Duration(milliseconds: 220),
                     child: KeyedSubtree(
-                      key: ValueKey(selectedIndex),
-                      child: _buildPage(selectedIndex),
+                      key: ValueKey(pageIndex),
+                      child: _buildPage(pageIndex),
                     ),
                   ),
                 ),
@@ -102,6 +115,7 @@ class _DashboardPageState extends State<DashboardPage> {
   }
 
   void _select(int index) {
+    if (!context.read<AppState>().isAuthenticated && index > 5) return;
     setState(() => selectedIndex = index);
     if (Navigator.of(context).canPop()) Navigator.of(context).pop();
   }
@@ -115,8 +129,10 @@ class _DashboardPageState extends State<DashboardPage> {
       case 3:
         return const ExpensePage();
       case 4:
-        return const ReportPage();
+        return const CashPage();
       case 5:
+        return const ReportPage();
+      case 6:
         return const ConfirmationPage();
       default:
         return const SummaryPage();
@@ -130,22 +146,32 @@ class AppSidebar extends StatelessWidget {
     required this.selectedIndex,
     required this.onSelect,
     this.compact = false,
+    required this.isAuthenticated,
+    required this.role,
   });
 
   final int selectedIndex;
   final ValueChanged<int> onSelect;
   final bool compact;
+  final bool isAuthenticated;
+  final String? role;
 
   @override
   Widget build(BuildContext context) {
-    const items = [
+    final isTakmir = role == 'TAKMIR';
+    final avatarLabel = !isAuthenticated ? 'JM' : (isTakmir ? 'TA' : 'AD');
+    final accountLabel =
+        !isAuthenticated ? 'Jamaah' : (isTakmir ? 'Takmir' : 'Admin');
+    const allItems = [
       (Icons.grid_view_rounded, 'Ringkasan'),
       (Icons.calendar_month_rounded, 'Kegiatan'),
       (Icons.volunteer_activism_rounded, 'Donasi'),
       (Icons.receipt_long_rounded, 'Pengeluaran'),
+      (Icons.account_balance_rounded, 'Kas'),
       (Icons.bar_chart_rounded, 'Laporan'),
       (Icons.fact_check_rounded, 'Konfirmasi'),
     ];
+    final items = isAuthenticated ? allItems : allItems.take(6).toList();
 
     return Container(
       width: compact ? 88 : 252,
@@ -253,11 +279,11 @@ class AppSidebar extends StatelessWidget {
             Padding(
               padding: EdgeInsets.all(compact ? 12 : 16),
               child: compact
-                  ? const CircleAvatar(
+                  ? CircleAvatar(
                       radius: 20,
                       backgroundColor: Color(0xFFE8C873),
-                      child: Text('TA',
-                          style: TextStyle(
+                      child: Text(avatarLabel,
+                          style: const TextStyle(
                               color: Color(0xFF123E34),
                               fontWeight: FontWeight.w800)),
                     )
@@ -267,34 +293,34 @@ class AppSidebar extends StatelessWidget {
                         color: const Color(0xFF1A4A3E),
                         borderRadius: BorderRadius.circular(12),
                       ),
-                      child: const Row(
+                      child: Row(
                         children: [
                           CircleAvatar(
                             radius: 18,
                             backgroundColor: Color(0xFFE8C873),
-                            child: Text('TA',
-                                style: TextStyle(
+                            child: Text(avatarLabel,
+                                style: const TextStyle(
                                     color: Color(0xFF123E34),
                                     fontWeight: FontWeight.w800)),
                           ),
-                          SizedBox(width: 10),
+                          const SizedBox(width: 10),
                           Expanded(
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                Text('Takmir',
-                                    style: TextStyle(
+                                Text(accountLabel,
+                                    style: const TextStyle(
                                         color: Colors.white,
                                         fontWeight: FontWeight.w700,
                                         fontSize: 13)),
-                                Text('Masjid Al-Ikhlas',
+                                const Text('Masjid Al-Ikhlas',
                                     style: TextStyle(
                                         color: Color(0xFFADC2BA),
                                         fontSize: 11)),
                               ],
                             ),
                           ),
-                          Icon(Icons.more_horiz,
+                          const Icon(Icons.more_horiz,
                               color: Color(0xFFADC2BA), size: 18),
                         ],
                       ),
@@ -409,12 +435,40 @@ class SummaryPage extends StatelessWidget {
           (sum, item) =>
               sum + (num.tryParse(item['amount']?.toString() ?? '') ?? 0),
         );
-    final totalExpense =
-        state.expenses.where((item) => item['status'] == 'ACTIVE').fold<num>(
-              0,
-              (sum, item) =>
-                  sum + (num.tryParse(item['amount']?.toString() ?? '') ?? 0),
-            );
+    final totalExpense = state.expenses
+        .where((item) => !state.isAuthenticated || item['status'] == 'ACTIVE')
+        .fold<num>(
+          0,
+          (sum, item) =>
+              sum + (num.tryParse(item['amount']?.toString() ?? '') ?? 0),
+        );
+    final activities = state.activities
+        .take(5)
+        .map((item) => (
+              item['name']?.toString() ?? 'Kegiatan',
+              item['start_at']?.toString() ?? '',
+              item['responsible_person']?.toString() ?? '',
+            ))
+        .toList();
+    final expenses = state.expenses
+        .where((item) => !state.isAuthenticated || item['status'] == 'ACTIVE')
+        .take(5)
+        .map((item) => (
+              item['description']?.toString() ?? 'Pengeluaran',
+              '${item['category'] ?? 'Operasional'} · ${item['spent_at'] ?? ''}',
+              _formatRupiah(
+                  num.tryParse(item['amount']?.toString() ?? '') ?? 0),
+            ))
+        .toList();
+    final reports = state.reports.take(5).map((item) {
+      final net = (num.tryParse(item['total_income']?.toString() ?? '') ?? 0) -
+          (num.tryParse(item['total_expense']?.toString() ?? '') ?? 0);
+      return (
+        item['title']?.toString() ?? 'Laporan',
+        '${item['period_start'] ?? ''} – ${item['period_end'] ?? ''}',
+        _formatRupiah(net),
+      );
+    }).toList();
 
     return SingleChildScrollView(
       padding: EdgeInsets.all(isNarrow ? 16 : 28),
@@ -427,7 +481,10 @@ class SummaryPage extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text('Selamat datang kembali',
+                    Text(
+                        state.isAuthenticated
+                            ? 'Selamat datang kembali'
+                            : 'Informasi untuk jamaah',
                         style: TextStyle(
                             color: Color(0xFF7A8C85),
                             fontSize: 13,
@@ -441,21 +498,6 @@ class SummaryPage extends StatelessWidget {
                   ],
                 ),
               ),
-              if (!isNarrow)
-                ElevatedButton.icon(
-                  onPressed: () => _showTransactionChooser(context),
-                  icon: const Icon(Icons.add, size: 18),
-                  label: const Text('Transaksi Baru'),
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: const Color(0xFF0D7A5F),
-                    foregroundColor: Colors.white,
-                    elevation: 0,
-                    padding: const EdgeInsets.symmetric(
-                        horizontal: 17, vertical: 15),
-                    shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(8)),
-                  ),
-                ),
             ],
           ),
           const SizedBox(height: 22),
@@ -467,80 +509,200 @@ class SummaryPage extends StatelessWidget {
               spacing: 12,
               runSpacing: 12,
               children: [
-                SizedBox(
+                if (state.isAuthenticated) ...[
+                  SizedBox(
+                      width: cardWidth,
+                      child: StatCard(
+                          title: 'Saldo Kas',
+                          value: liveData
+                              ? _formatRupiah(
+                                  num.tryParse(
+                                        state.cashAccount?['balance']
+                                                ?.toString() ??
+                                            '',
+                                      ) ??
+                                      0,
+                                )
+                              : '—',
+                          icon: Icons.account_balance_wallet_rounded,
+                          tone: const Color(0xFF0D7A5F),
+                          change: liveData ? 'LIVE' : '—')),
+                  SizedBox(
+                      width: cardWidth,
+                      child: StatCard(
+                          title: 'Total Donasi',
+                          value: liveData ? _formatRupiah(totalIncome) : '—',
+                          icon: Icons.favorite_rounded,
+                          tone: const Color(0xFF287DAB),
+                          change: liveData ? 'LIVE' : '—')),
+                  SizedBox(
+                      width: cardWidth,
+                      child: StatCard(
+                          title: 'Pengeluaran',
+                          value: liveData
+                              ? _formatRupiah(totalExpense)
+                              : (state.isConnected
+                                  ? _formatRupiah(totalExpense)
+                                  : '—'),
+                          icon: Icons.payments_rounded,
+                          tone: const Color(0xFFE18A42),
+                          change: state.isConnected ? 'LIVE' : '—')),
+                  SizedBox(
+                      width: cardWidth,
+                      child: StatCard(
+                          title: 'Donasi Masuk',
+                          value: liveData
+                              ? state.donations
+                                  .where((item) => item['status'] == 'ACTIVE')
+                                  .length
+                                  .toString()
+                              : '—',
+                          icon: Icons.people_alt_rounded,
+                          tone: const Color(0xFF7C69B7),
+                          change: liveData ? 'LIVE' : '—',
+                          suffix: 'transaksi')),
+                ] else ...[
+                  SizedBox(
                     width: cardWidth,
                     child: StatCard(
-                        title: 'Saldo Kas',
-                        value: liveData
-                            ? _formatRupiah(
-                                num.tryParse(
-                                      state.cashAccount?['balance']
-                                              ?.toString() ??
-                                          '',
-                                    ) ??
-                                    0,
-                              )
-                            : 'Rp 24.500.000',
-                        icon: Icons.account_balance_wallet_rounded,
-                        tone: const Color(0xFF0D7A5F),
-                        change: '+12,5%')),
-                SizedBox(
+                      title: 'Kegiatan',
+                      value: state.isConnected
+                          ? '${state.activities.length}'
+                          : '—',
+                      icon: Icons.event_note_rounded,
+                      tone: const Color(0xFF0D7A5F),
+                      change: state.isConnected ? 'LIVE' : '—',
+                    ),
+                  ),
+                  SizedBox(
                     width: cardWidth,
                     child: StatCard(
-                        title: 'Total Donasi',
-                        value: liveData
-                            ? _formatRupiah(totalIncome)
-                            : 'Rp 18.750.000',
-                        icon: Icons.favorite_rounded,
-                        tone: const Color(0xFF287DAB),
-                        change: '+8,2%')),
-                SizedBox(
+                      title: 'Laporan tersedia',
+                      value:
+                          state.isConnected ? '${state.reports.length}' : '—',
+                      icon: Icons.description_rounded,
+                      tone: const Color(0xFF287DAB),
+                      change: state.isConnected ? 'LIVE' : '—',
+                    ),
+                  ),
+                  SizedBox(
                     width: cardWidth,
                     child: StatCard(
-                        title: 'Pengeluaran',
-                        value: liveData
-                            ? _formatRupiah(totalExpense)
-                            : 'Rp 6.250.000',
-                        icon: Icons.payments_rounded,
-                        tone: const Color(0xFFE18A42),
-                        change: '-3,1%')),
-                SizedBox(
+                      title: 'Pengeluaran aktif',
+                      value:
+                          state.isConnected ? _formatRupiah(totalExpense) : '—',
+                      icon: Icons.payments_rounded,
+                      tone: const Color(0xFFE18A42),
+                      change: state.isConnected ? 'LIVE' : '—',
+                    ),
+                  ),
+                  SizedBox(
                     width: cardWidth,
                     child: StatCard(
-                        title: 'Donasi Masuk',
-                        value: liveData
-                            ? state.donations
-                                .where((item) => item['status'] == 'ACTIVE')
-                                .length
-                                .toString()
-                            : '148',
-                        icon: Icons.people_alt_rounded,
-                        tone: const Color(0xFF7C69B7),
-                        change: '+14',
-                        suffix: 'transaksi')),
+                      title: 'Saldo kas',
+                      value: state.isConnected
+                          ? _formatRupiah(
+                              num.tryParse(
+                                    state.cashAccount?['balance']?.toString() ??
+                                        '',
+                                  ) ??
+                                  0,
+                            )
+                          : '—',
+                      icon: Icons.account_balance_wallet_rounded,
+                      tone: const Color(0xFF7C69B7),
+                      change: state.isConnected ? 'LIVE' : '—',
+                    ),
+                  ),
+                ],
               ],
             );
           }),
           const SizedBox(height: 20),
-          if (isNarrow)
-            const Column(
-              children: [
-                FinancialChart(),
-                SizedBox(height: 16),
-                RecentActivities(),
-              ],
+          _SummarySection(
+            title: 'Daftar Kegiatan',
+            icon: Icons.event_note_rounded,
+            rows: activities,
+            emptyMessage: _emptyMessage(state.isConnected, 'kegiatan'),
+          ),
+          const SizedBox(height: 16),
+          _SummarySection(
+            title: 'Daftar Laporan',
+            icon: Icons.description_rounded,
+            rows: reports,
+            emptyMessage: _emptyMessage(state.isConnected, 'laporan terbit'),
+          ),
+          const SizedBox(height: 16),
+          _SummarySection(
+            title: 'Daftar Pengeluaran',
+            icon: Icons.receipt_long_rounded,
+            rows: expenses,
+            emptyMessage: _emptyMessage(state.isConnected, 'pengeluaran'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  String _emptyMessage(bool connected, String item) =>
+      connected ? 'Belum ada $item.' : 'Backend belum terhubung.';
+}
+
+class _SummarySection extends StatelessWidget {
+  const _SummarySection({
+    required this.title,
+    required this.icon,
+    required this.rows,
+    required this.emptyMessage,
+  });
+
+  final String title;
+  final IconData icon;
+  final List<(String, String, String)> rows;
+  final String emptyMessage;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(18),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: const Color(0xFFE5EBE8)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(icon, color: const Color(0xFF0D7A5F), size: 20),
+              const SizedBox(width: 9),
+              Text(title,
+                  style: const TextStyle(
+                      color: Color(0xFF18352D),
+                      fontWeight: FontWeight.w800,
+                      fontSize: 15)),
+            ],
+          ),
+          const SizedBox(height: 8),
+          if (rows.isEmpty)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 14),
+              child: Text(emptyMessage,
+                  style: const TextStyle(color: Color(0xFF71847D))),
             )
           else
-            const Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Expanded(flex: 3, child: FinancialChart()),
-                SizedBox(width: 16),
-                Expanded(flex: 2, child: RecentActivities()),
-              ],
-            ),
-          const SizedBox(height: 16),
-          const RecentTransactions(),
+            for (final row in rows)
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                dense: true,
+                title: Text(row.$1,
+                    style: const TextStyle(fontWeight: FontWeight.w700)),
+                subtitle: Text(row.$2),
+                trailing: Text(row.$3,
+                    style: const TextStyle(
+                        color: Color(0xFF0D7A5F), fontWeight: FontWeight.w700)),
+              ),
         ],
       ),
     );
@@ -1037,38 +1199,18 @@ class ActivityPage extends StatelessWidget {
               ),
             )
             .toList()
-        : const [
-            (
-              'Kajian Rutin Jumat',
-              'Jumat, 27 Nov 2026 • 13:00',
-              'Ust. Ahmad',
-              'Kajian',
-              true
-            ),
-            (
-              'Gotong Royong Masjid',
-              'Sabtu, 28 Nov 2026 • 07:00',
-              'Pak Hadi',
-              'Operasional',
-              true
-            ),
-            (
-              'Pengajian Ibu-Ibu',
-              'Ahad, 29 Nov 2026 • 08:30',
-              'Ibu Siti',
-              'Pengajian',
-              false
-            ),
-          ];
+        : <(String, String, String, String, bool)>[];
     return _ModulePage(
       title: 'Kegiatan & Jadwal',
       addLabel: 'Tambah Kegiatan',
-      onAdd: () => showDialog<void>(
-        context: context,
-        builder: (_) => const _SimpleEntryDialog(
-            title: 'Tambah Kegiatan',
-            fields: ['Nama kegiatan', 'Tanggal', 'Penanggung jawab']),
-      ),
+      onAdd: state.isAuthenticated
+          ? () => showDialog<void>(
+                context: context,
+                builder: (_) => const _SimpleEntryDialog(
+                    title: 'Tambah Kegiatan',
+                    fields: ['Nama kegiatan', 'Tanggal', 'Penanggung jawab']),
+              )
+          : null,
       children: [
         for (final item in activities)
           _DataCard(
@@ -1091,51 +1233,31 @@ class DonationPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final state = context.watch<AppState>();
-    final donations = state.isAuthenticated && state.isConnected
+    final donations = state.isConnected
         ? state.donations
             .map(
               (item) => (
-                item['is_anonymous'] == true
-                    ? 'Hamba Allah'
-                    : item['donor_name']?.toString() ?? 'Donatur',
-                item['description']?.toString() ?? 'Donasi',
-                item['donation_type']?.toString() ?? 'Uang',
-                _formatRupiah(
-                  num.tryParse(item['amount']?.toString() ?? '') ?? 0,
-                ),
+                item['donor_label']?.toString() ??
+                    (item['is_anonymous'] == true
+                        ? 'Hamba Allah'
+                        : item['donor_name']?.toString() ?? 'Donatur'),
+                _donationDescription(item),
+                _donationTypeLabel(item['donation_type']?.toString()),
+                _donationValue(item),
                 item['id'] as int,
                 item['status']?.toString() ?? 'ACTIVE',
               ),
             )
             .toList()
-        : const [
-            ('Hamba Allah', 'Donasi Jumat', 'Uang', 'Rp 500.000', 0, 'ACTIVE'),
-            (
-              'Pak Ahmad',
-              'Pembangunan masjid',
-              'Uang',
-              'Rp 2.000.000',
-              0,
-              'ACTIVE'
-            ),
-            ('Bu Siti', 'Kotak donasi', 'Makanan', 'Rp 750.000', 0, 'ACTIVE'),
-            (
-              'CV Berkah',
-              'Renovasi mushola',
-              'Barang',
-              'Rp 1.250.000',
-              0,
-              'ACTIVE'
-            ),
-          ];
+        : <(String, String, String, String, int, String)>[];
     return _ModulePage(
       title: 'Donasi',
-      addLabel: 'Catat Donasi',
+      addLabel: state.isAuthenticated ? 'Catat Donasi' : 'Donasi',
       onAdd: () => showDialog<void>(
         context: context,
-        builder: (_) => const _SimpleEntryDialog(
-            title: 'Catat Donasi',
-            fields: ['Nama donatur', 'Jenis donasi', 'Jumlah/nilai']),
+        builder: (_) => state.isAuthenticated
+            ? const _DonationEntryDialog()
+            : const _DonationEntryDialog(isPublic: true),
       ),
       children: [
         for (final item in donations)
@@ -1145,7 +1267,7 @@ class DonationPage extends StatelessWidget {
             subtitle: item.$2,
             meta: item.$4,
             category: item.$3,
-            status: item.$6 == 'ACTIVE' ? 'Aktif' : 'Dibatalkan',
+            status: item.$6 == 'ACTIVE' ? 'Terverifikasi' : 'Dibatalkan',
             statusPositive: item.$6 == 'ACTIVE',
             actions: state.isConnected &&
                     state.role == 'TAKMIR' &&
@@ -1171,13 +1293,433 @@ class DonationPage extends StatelessWidget {
   }
 }
 
+String _donationDescription(Map<String, dynamic> donation) {
+  final description = donation['description']?.toString() ?? 'Donasi';
+  final method = donation['payment_method']?.toString();
+  if (method == null || method.isEmpty) return description;
+  return '$description · ${_paymentMethodLabel(method)}';
+}
+
+String _donationTypeLabel(String? type) => switch (type) {
+      'MONEY' => 'Uang',
+      'GOODS' => 'Barang',
+      'SERVICE' => 'Jasa',
+      'FOOD' => 'Makanan',
+      _ => 'Donasi',
+    };
+
+String _paymentMethodLabel(String method) => switch (method) {
+      'CASH' => 'Tunai',
+      'TRANSFER' => 'Transfer',
+      'QRIS' => 'QRIS',
+      _ => method,
+    };
+
+String _donationValue(Map<String, dynamic> donation) {
+  if (donation['donation_type'] == 'FOOD') {
+    return '${donation['portion_count'] ?? 0} porsi';
+  }
+  final rawAmount = donation['donation_type'] == 'MONEY'
+      ? donation['amount']
+      : donation['estimated_value'];
+  return _formatRupiah(num.tryParse(rawAmount?.toString() ?? '') ?? 0);
+}
+
+class _DonationEntryDialog extends StatefulWidget {
+  const _DonationEntryDialog({this.isPublic = false});
+
+  final bool isPublic;
+
+  @override
+  State<_DonationEntryDialog> createState() => _DonationEntryDialogState();
+}
+
+class _DonationEntryDialogState extends State<_DonationEntryDialog> {
+  final _formKey = GlobalKey<FormState>();
+  final _donorController = TextEditingController();
+  final _descriptionController = TextEditingController();
+  final _amountController = TextEditingController();
+  final _estimatedValueController = TextEditingController();
+  final _portionCountController = TextEditingController();
+  String _donationType = 'MONEY';
+  String _paymentMethod = 'CASH';
+  int? _activityId;
+  DateTime _donatedAt = DateTime.now();
+  bool _saving = false;
+  Uint8List? _proofBytes;
+  String? _proofName;
+  final _picker = ImagePicker();
+
+  @override
+  void dispose() {
+    _donorController.dispose();
+    _descriptionController.dispose();
+    _amountController.dispose();
+    _estimatedValueController.dispose();
+    _portionCountController.dispose();
+    super.dispose();
+  }
+
+  String _dateText() => '${_donatedAt.year.toString().padLeft(4, '0')}-'
+      '${_donatedAt.month.toString().padLeft(2, '0')}-'
+      '${_donatedAt.day.toString().padLeft(2, '0')}';
+
+  Future<void> _chooseDate() async {
+    final date = await showDatePicker(
+      context: context,
+      initialDate: _donatedAt,
+      firstDate: DateTime(2000),
+      lastDate: DateTime(2100),
+    );
+    if (date != null) setState(() => _donatedAt = date);
+  }
+
+  Future<void> _pickImage({required bool qris}) async {
+    final image = await _picker.pickImage(source: ImageSource.gallery);
+    if (image == null) return;
+    final bytes = await image.readAsBytes();
+    if (qris) {
+      final state = context.read<AppState>();
+      setState(() => _saving = true);
+      final saved = await state.updateQrisImage(bytes, image.name);
+      if (!mounted) return;
+      setState(() => _saving = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+            content:
+                Text(saved ? 'QRIS diperbarui.' : 'QRIS gagal diperbarui.')),
+      );
+    } else {
+      setState(() {
+        _proofBytes = bytes;
+        _proofName = image.name;
+      });
+    }
+  }
+
+  Future<void> _save() async {
+    if (!_formKey.currentState!.validate()) return;
+    final state = context.read<AppState>();
+    if (widget.isPublic && _donationType == 'MONEY') {
+      if (state.mosqueProfile?['qris_image'] == null ||
+          state.mosqueProfile?['qris_image'].toString().isEmpty == true) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('QRIS masjid belum tersedia.')),
+        );
+        return;
+      }
+      if (_proofBytes == null || _proofName == null) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Unggah gambar bukti pembayaran.')),
+        );
+        return;
+      }
+    }
+    final donorName = _donorController.text.trim();
+    final isMoney = _donationType == 'MONEY';
+    final isValuableItem =
+        _donationType == 'GOODS' || _donationType == 'SERVICE';
+    final data = <String, dynamic>{
+      'donor_name': donorName,
+      'is_anonymous': donorName.isEmpty,
+      'donation_type': _donationType,
+      'amount': isMoney ? int.parse(_amountController.text.trim()) : 0,
+      'estimated_value':
+          isValuableItem ? int.parse(_estimatedValueController.text.trim()) : 0,
+      'description': _descriptionController.text.trim(),
+      'payment_method':
+          isMoney ? (widget.isPublic ? 'QRIS' : _paymentMethod) : '',
+      'portion_count': _donationType == 'FOOD'
+          ? int.parse(_portionCountController.text.trim())
+          : null,
+      'activity': _activityId,
+      'donated_at': _dateText(),
+    };
+
+    setState(() => _saving = true);
+    final confirmationData = {
+      'sender_name': donorName,
+      'reference_code': '',
+      'amount': data['amount'],
+      'donation_type': data['donation_type'],
+      'estimated_value': data['estimated_value'],
+      'description': data['description'],
+      'payment_method': data['payment_method'],
+      'portion_count': data['portion_count'],
+      'activity': data['activity'],
+      'transfer_date': data['donated_at'],
+    };
+    final saved = widget.isPublic && isMoney
+        ? await state.submitPublicMoneyDonation(
+            confirmationData,
+            _proofBytes ?? Uint8List(0),
+            _proofName ?? '',
+          )
+        : widget.isPublic
+            ? await state.createConfirmation(confirmationData)
+            : await state.createDonation(data);
+    if (!mounted) return;
+    setState(() => _saving = false);
+    if (saved) {
+      Navigator.of(context).pop();
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(widget.isPublic
+              ? 'Donasi terkirim dan menunggu peninjauan Takmir.'
+              : 'Donasi terverifikasi dan tersimpan.'),
+        ),
+      );
+    } else {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(state.errorMessage ?? 'Donasi gagal disimpan.')),
+      );
+    }
+  }
+
+  String? _requiredText(String? value, String label) {
+    if (value == null || value.trim().isEmpty) return '$label wajib diisi.';
+    return null;
+  }
+
+  String? _positiveNumber(String? value, String label) {
+    final number = int.tryParse(value?.trim() ?? '');
+    if (number == null || number <= 0) return '$label harus lebih dari nol.';
+    return null;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final appState = context.watch<AppState>();
+    final activities = appState.activities;
+    final profile = appState.mosqueProfile;
+    final rawQris = profile?['qris_image']?.toString() ?? '';
+    final qrisUrl = rawQris.isEmpty
+        ? null
+        : Uri.parse(appState.api.baseUrl).resolve(rawQris).toString();
+    return AlertDialog(
+      title: Text(widget.isPublic ? 'Kirim Donasi' : 'Catat Donasi'),
+      content: SizedBox(
+        width: 440,
+        child: SingleChildScrollView(
+          child: Form(
+            key: _formKey,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                DropdownButtonFormField<String>(
+                  value: _donationType,
+                  decoration: const InputDecoration(
+                    labelText: 'Jenis donasi',
+                    border: OutlineInputBorder(),
+                  ),
+                  items: const [
+                    DropdownMenuItem(value: 'MONEY', child: Text('Uang')),
+                    DropdownMenuItem(value: 'GOODS', child: Text('Barang')),
+                    DropdownMenuItem(value: 'SERVICE', child: Text('Jasa')),
+                    DropdownMenuItem(value: 'FOOD', child: Text('Makanan')),
+                  ],
+                  onChanged: _saving
+                      ? null
+                      : (value) {
+                          if (value != null) {
+                            setState(() => _donationType = value);
+                          }
+                        },
+                ),
+                const SizedBox(height: 12),
+                TextFormField(
+                  controller: _donorController,
+                  decoration: const InputDecoration(
+                    labelText: 'Nama donatur (opsional)',
+                    border: OutlineInputBorder(),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                DropdownButtonFormField<int>(
+                  value: _activityId ?? -1,
+                  decoration: const InputDecoration(
+                    labelText: 'Kegiatan (opsional)',
+                    border: OutlineInputBorder(),
+                  ),
+                  items: [
+                    const DropdownMenuItem(
+                      value: -1,
+                      child: Text('Tanpa kegiatan'),
+                    ),
+                    for (final activity in activities)
+                      DropdownMenuItem<int>(
+                        value: activity['id'] as int,
+                        child: Text(activity['name']?.toString() ?? 'Kegiatan'),
+                      ),
+                  ],
+                  onChanged: _saving
+                      ? null
+                      : (value) => setState(
+                          () => _activityId = value == -1 ? null : value),
+                ),
+                const SizedBox(height: 12),
+                InkWell(
+                  onTap: _saving ? null : _chooseDate,
+                  child: InputDecorator(
+                    decoration: const InputDecoration(
+                      labelText: 'Tanggal donasi',
+                      border: OutlineInputBorder(),
+                      suffixIcon: Icon(Icons.calendar_month_rounded),
+                    ),
+                    child: Text(_dateText()),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                TextFormField(
+                  controller: _descriptionController,
+                  decoration: const InputDecoration(
+                    labelText: 'Keterangan',
+                    border: OutlineInputBorder(),
+                  ),
+                  validator: (value) => _requiredText(value, 'Keterangan'),
+                ),
+                if (_donationType == 'MONEY') ...[
+                  const SizedBox(height: 12),
+                  TextFormField(
+                    controller: _amountController,
+                    keyboardType: TextInputType.number,
+                    decoration: const InputDecoration(
+                      labelText: 'Nominal (Rp)',
+                      border: OutlineInputBorder(),
+                    ),
+                    validator: (value) => _positiveNumber(value, 'Nominal'),
+                  ),
+                  const SizedBox(height: 12),
+                  if (widget.isPublic) ...[
+                    InputDecorator(
+                      decoration: const InputDecoration(
+                        labelText: 'Metode pembayaran',
+                        border: OutlineInputBorder(),
+                      ),
+                      child: const Text('QRIS'),
+                    ),
+                    const SizedBox(height: 12),
+                    if (qrisUrl != null)
+                      Container(
+                        constraints: const BoxConstraints(maxHeight: 220),
+                        alignment: Alignment.center,
+                        child: Image.network(qrisUrl, fit: BoxFit.contain),
+                      )
+                    else
+                      const Padding(
+                        padding: EdgeInsets.all(12),
+                        child: Text('QRIS masjid belum diunggah oleh Takmir.'),
+                      ),
+                    if (_proofBytes != null) ...[
+                      const SizedBox(height: 10),
+                      Image.memory(_proofBytes!, height: 120),
+                      Text(_proofName ?? 'Bukti pembayaran'),
+                    ],
+                    OutlinedButton.icon(
+                      onPressed: _saving ? null : () => _pickImage(qris: false),
+                      icon: const Icon(Icons.upload_file_rounded),
+                      label: Text(_proofName ?? 'Unggah bukti pembayaran *'),
+                    ),
+                    if (!appState.isAuthenticated && qrisUrl == null)
+                      const Text(
+                          'Pembayaran uang belum dapat dikirim tanpa QRIS.'),
+                  ] else ...[
+                    DropdownButtonFormField<String>(
+                      value: _paymentMethod,
+                      decoration: const InputDecoration(
+                        labelText: 'Metode pembayaran',
+                        border: OutlineInputBorder(),
+                      ),
+                      items: const [
+                        DropdownMenuItem(value: 'CASH', child: Text('Tunai')),
+                        DropdownMenuItem(
+                            value: 'TRANSFER', child: Text('Transfer')),
+                        DropdownMenuItem(value: 'QRIS', child: Text('QRIS')),
+                      ],
+                      onChanged: _saving
+                          ? null
+                          : (value) {
+                              if (value != null) {
+                                setState(() => _paymentMethod = value);
+                              }
+                            },
+                    ),
+                    if (appState.role == 'TAKMIR')
+                      TextButton.icon(
+                        onPressed:
+                            _saving ? null : () => _pickImage(qris: true),
+                        icon: const Icon(Icons.qr_code_2),
+                        label: const Text('Atur gambar QRIS publik'),
+                      ),
+                  ],
+                  if (widget.isPublic &&
+                      _donationType == 'MONEY' &&
+                      _proofBytes == null)
+                    const Align(
+                      alignment: Alignment.centerLeft,
+                      child: Padding(
+                        padding: EdgeInsets.only(top: 6),
+                        child: Text('Bukti pembayaran wajib berupa gambar.'),
+                      ),
+                    ),
+                ] else if (_donationType == 'GOODS' ||
+                    _donationType == 'SERVICE') ...[
+                  const SizedBox(height: 12),
+                  TextFormField(
+                    controller: _estimatedValueController,
+                    keyboardType: TextInputType.number,
+                    decoration: const InputDecoration(
+                      labelText: 'Nilai taksiran (Rp)',
+                      border: OutlineInputBorder(),
+                    ),
+                    validator: (value) =>
+                        _positiveNumber(value, 'Nilai taksiran'),
+                  ),
+                ] else ...[
+                  const SizedBox(height: 12),
+                  TextFormField(
+                    controller: _portionCountController,
+                    keyboardType: TextInputType.number,
+                    decoration: const InputDecoration(
+                      labelText: 'Jumlah porsi',
+                      border: OutlineInputBorder(),
+                    ),
+                    validator: (value) =>
+                        _positiveNumber(value, 'Jumlah porsi'),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: _saving ? null : () => Navigator.of(context).pop(),
+          child: const Text('Batal'),
+        ),
+        ElevatedButton(
+          onPressed: _saving ? null : _save,
+          child: _saving
+              ? const SizedBox(
+                  width: 18,
+                  height: 18,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                )
+              : Text(widget.isPublic ? 'Kirim' : 'Simpan'),
+        ),
+      ],
+    );
+  }
+}
+
 class ExpensePage extends StatelessWidget {
   const ExpensePage({super.key});
 
   @override
   Widget build(BuildContext context) {
     final state = context.watch<AppState>();
-    final expenses = state.isAuthenticated && state.isConnected
+    final expenses = state.isConnected
         ? state.expenses
             .map(
               (item) => (
@@ -1192,50 +1734,11 @@ class ExpensePage extends StatelessWidget {
               ),
             )
             .toList()
-        : const [
-            (
-              'Pembelian karpet',
-              'Operasional',
-              '25 Nov 2026',
-              'Rp 1.250.000',
-              0,
-              'ACTIVE'
-            ),
-            (
-              'Listrik dan air',
-              'Utilitas',
-              '23 Nov 2026',
-              'Rp 840.000',
-              0,
-              'ACTIVE'
-            ),
-            (
-              'Snack kajian',
-              'Kegiatan',
-              '21 Nov 2026',
-              'Rp 450.000',
-              0,
-              'ACTIVE'
-            ),
-            (
-              'Pembersihan mushola',
-              'Pemeliharaan',
-              '18 Nov 2026',
-              'Rp 600.000',
-              0,
-              'ACTIVE',
-            ),
-          ];
+        : <(String, String, String, String, int, String)>[];
     return _ModulePage(
       title: 'Pengeluaran',
       addLabel: 'Catat Pengeluaran',
-      onAdd: () => showDialog<void>(
-        context: context,
-        builder: (_) => const _SimpleEntryDialog(
-          title: 'Catat Pengeluaran',
-          fields: ['Keterangan', 'Kategori', 'Jumlah', 'Tanggal'],
-        ),
-      ),
+      onAdd: null,
       children: [
         for (final item in expenses)
           _DataCard(
@@ -1270,6 +1773,67 @@ class ExpensePage extends StatelessWidget {
   }
 }
 
+class CashPage extends StatelessWidget {
+  const CashPage({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final state = context.watch<AppState>();
+    final balance = num.tryParse(
+          state.cashAccount?['balance']?.toString() ?? '',
+        ) ??
+        0;
+    return _ModulePage(
+      title: 'Kas Masjid',
+      addLabel: '',
+      onAdd: null,
+      children: [
+        if (state.isConnected)
+          _DataCard(
+            icon: Icons.account_balance_wallet_rounded,
+            title: state.cashAccount?['name']?.toString() ?? 'Kas Utama',
+            subtitle: 'Saldo saat ini',
+            meta: _formatRupiah(balance),
+            category: 'Saldo',
+            status: 'Aktif',
+            statusPositive: true,
+          )
+        else
+          const ListTile(title: Text('Backend belum terhubung.')),
+        const SizedBox(height: 12),
+        const Align(
+          alignment: Alignment.centerLeft,
+          child: Text('Mutasi kas terbaru',
+              style: TextStyle(fontWeight: FontWeight.w800)),
+        ),
+        for (final movement in state.cashMovements)
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: Icon(
+              movement['direction'] == 'IN'
+                  ? Icons.south_west_rounded
+                  : Icons.north_east_rounded,
+              color: movement['direction'] == 'IN'
+                  ? const Color(0xFF0D7A5F)
+                  : const Color(0xFFE18A42),
+            ),
+            title: Text(
+                movement['direction'] == 'IN' ? 'Kas masuk' : 'Kas keluar'),
+            subtitle: Text(movement['created_at']?.toString() ?? ''),
+            trailing: Text(
+              _formatRupiah(
+                num.tryParse(movement['amount']?.toString() ?? '') ?? 0,
+              ),
+              style: const TextStyle(fontWeight: FontWeight.w700),
+            ),
+          ),
+        if (state.isConnected && state.cashMovements.isEmpty)
+          const ListTile(title: Text('Belum ada mutasi kas.')),
+      ],
+    );
+  }
+}
+
 class ReportPage extends StatelessWidget {
   const ReportPage({super.key});
 
@@ -1291,26 +1855,24 @@ class ReportPage extends StatelessWidget {
               ),
             )
             .toList()
-        : const [
-            ('Laporan November 2026', 'Rp 24.500.000', 'DRAFT', 0),
-            ('Laporan Oktober 2026', 'Rp 21.800.000', 'PUBLISHED', 0),
-            ('Laporan September 2026', 'Rp 19.350.000', 'PUBLISHED', 0),
-          ];
+        : <(String, String, String, int)>[];
     return _ModulePage(
       title: 'Laporan Keuangan',
       addLabel: 'Susun Laporan',
-      onAdd: () => showDialog<void>(
-        context: context,
-        builder: (_) => const _SimpleEntryDialog(
-          title: 'Susun Laporan',
-          fields: [
-            'Judul laporan',
-            'Periode mulai',
-            'Periode akhir',
-            'Catatan'
-          ],
-        ),
-      ),
+      onAdd: state.isAuthenticated
+          ? () => showDialog<void>(
+                context: context,
+                builder: (_) => const _SimpleEntryDialog(
+                  title: 'Susun Laporan',
+                  fields: [
+                    'Judul laporan',
+                    'Periode mulai',
+                    'Periode akhir',
+                    'Catatan'
+                  ],
+                ),
+              )
+          : null,
       children: [
         for (final item in reports)
           _DataCard(
@@ -1368,17 +1930,23 @@ class ConfirmationPage extends StatelessWidget {
               (item) => (
                 item['sender_name']?.toString() ?? 'Pengirim',
                 item['reference_code']?.toString() ?? '',
-                'Rp ${item['amount'] ?? 0}',
+                '${_donationTypeLabel(item['donation_type']?.toString())} · ${item['description']?.toString().isNotEmpty == true ? item['description'] : item['reference_code']}',
+                _donationValue(item),
                 item['status']?.toString() ?? 'PENDING',
                 item['id'] as int,
+                Map<String, dynamic>.from(item as Map),
               ),
             )
             .toList()
-        : const [
-            ('Hamba Allah', 'SMJ-2601', 'Rp 300.000', 'PENDING', 0),
-            ('Ibu Nurhaliza', 'SMJ-2598', 'Rp 1.500.000', 'VERIFIED', 0),
-            ('Pak Yusuf', 'SMJ-2595', 'Rp 250.000', 'REJECTED', 0),
-          ];
+        : <(
+            String,
+            String,
+            String,
+            String,
+            String,
+            int,
+            Map<String, dynamic>
+          )>[];
     return _ModulePage(
       title: 'Konfirmasi Donasi',
       addLabel: 'Input Konfirmasi',
@@ -1398,45 +1966,146 @@ class ConfirmationPage extends StatelessWidget {
         for (final item in confirmations)
           _DataCard(
             icon: Icons.fact_check_rounded,
-            title: item.$1,
-            subtitle: 'Kode ${item.$2}',
-            meta: item.$3,
+            title: item.$1.isEmpty ? 'Hamba Allah' : item.$1,
+            subtitle: item.$3,
+            meta: item.$4,
             category: item.$2,
-            status: item.$4,
-            statusPositive: item.$4 == 'VERIFIED',
-            actions: state.isConnected &&
-                    state.isAuthenticated &&
-                    item.$4 == 'PENDING'
-                ? [
-                    IconButton(
-                      tooltip: 'Verifikasi konfirmasi',
-                      onPressed: () => _reviewConfirmation(
-                        context,
-                        state,
-                        item.$5,
-                        approve: true,
-                      ),
-                      icon: const Icon(Icons.check_circle_outline_rounded),
-                      color: const Color(0xFF0D7A5F),
-                    ),
-                    IconButton(
-                      tooltip: 'Tolak konfirmasi',
-                      onPressed: () => _reviewConfirmation(
-                        context,
-                        state,
-                        item.$5,
-                        approve: false,
-                      ),
-                      icon: const Icon(Icons.cancel_outlined),
-                      color: const Color(0xFFC66E32),
-                    ),
-                  ]
-                : const [],
+            status: item.$5,
+            statusPositive: item.$5 == 'VERIFIED',
+            onTap: () => _showConfirmationDetails(
+              context,
+              state,
+              item.$7,
+            ),
           ),
       ],
     );
   }
 }
+
+Future<void> _showConfirmationDetails(
+  BuildContext context,
+  AppState state,
+  Map<String, dynamic> confirmation,
+) async {
+  final rawProof = confirmation['proof']?.toString() ?? '';
+  final proofUrl = rawProof.isEmpty
+      ? null
+      : Uri.parse(state.api.baseUrl).resolve(rawProof).toString();
+  final pending = confirmation['status']?.toString() == 'PENDING';
+  await showDialog<void>(
+    context: context,
+    builder: (dialogContext) => AlertDialog(
+      title: const Text('Rincian Donasi'),
+      content: SizedBox(
+        width: 480,
+        child: SingleChildScrollView(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              _confirmationDetail(
+                  'Nama donatur',
+                  confirmation['sender_name']?.toString().trim().isNotEmpty ==
+                          true
+                      ? confirmation['sender_name'].toString()
+                      : 'Hamba Allah'),
+              _confirmationDetail('Kode referensi',
+                  confirmation['reference_code']?.toString() ?? '-'),
+              _confirmationDetail(
+                'Jenis donasi',
+                _donationTypeLabel(confirmation['donation_type']?.toString()),
+              ),
+              _confirmationDetail(
+                  'Nominal/nilai', _donationValue(confirmation)),
+              _confirmationDetail('Metode pembayaran',
+                  confirmation['payment_method']?.toString() ?? '-'),
+              _confirmationDetail('Tanggal donasi',
+                  confirmation['transfer_date']?.toString() ?? '-'),
+              _confirmationDetail(
+                  'Keterangan',
+                  confirmation['description']?.toString().isNotEmpty == true
+                      ? confirmation['description'].toString()
+                      : '-'),
+              const SizedBox(height: 12),
+              const Text('Bukti pembayaran',
+                  style: TextStyle(fontWeight: FontWeight.w700)),
+              const SizedBox(height: 8),
+              if (proofUrl != null)
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(8),
+                  child: Image.network(
+                    proofUrl,
+                    fit: BoxFit.contain,
+                    errorBuilder: (_, __, ___) => const Text(
+                      'Gambar bukti tidak dapat dimuat.',
+                    ),
+                  ),
+                )
+              else
+                const Text('Tidak ada gambar bukti yang dilampirkan.'),
+              if (pending) ...[
+                const SizedBox(height: 12),
+                const Text('Periksa rincian dan bukti sebelum menyetujui.'),
+              ],
+            ],
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(dialogContext),
+          child: const Text('Tutup'),
+        ),
+        if (pending && state.isAuthenticated) ...[
+          TextButton(
+            onPressed: () async {
+              Navigator.pop(dialogContext);
+              await _reviewConfirmation(
+                context,
+                state,
+                confirmation['id'] as int,
+                approve: false,
+              );
+            },
+            child: const Text('Tolak'),
+          ),
+          ElevatedButton.icon(
+            onPressed: () async {
+              Navigator.pop(dialogContext);
+              await _reviewConfirmation(
+                context,
+                state,
+                confirmation['id'] as int,
+                approve: true,
+              );
+            },
+            icon: const Icon(Icons.check_circle_outline_rounded),
+            label: const Text('Setujui'),
+          ),
+        ],
+      ],
+    ),
+  );
+}
+
+Widget _confirmationDetail(String label, String value) => Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SizedBox(
+            width: 140,
+            child:
+                Text(label, style: const TextStyle(color: Color(0xFF84958E))),
+          ),
+          Expanded(
+            child: Text(value,
+                style: const TextStyle(fontWeight: FontWeight.w600)),
+          ),
+        ],
+      ),
+    );
 
 Future<void> _reviewConfirmation(
   BuildContext context,
@@ -1552,42 +2221,6 @@ String _formatRupiah(num value) {
     (_) => '.',
   );
   return 'Rp $grouped';
-}
-
-Future<void> _showTransactionChooser(BuildContext context) async {
-  final choice = await showDialog<String>(
-    context: context,
-    builder: (dialogContext) => SimpleDialog(
-      title: const Text('Transaksi baru'),
-      children: [
-        SimpleDialogOption(
-          onPressed: () => Navigator.pop(dialogContext, 'donation'),
-          child: const ListTile(
-            leading: Icon(Icons.volunteer_activism_rounded),
-            title: Text('Catat donasi'),
-          ),
-        ),
-        SimpleDialogOption(
-          onPressed: () => Navigator.pop(dialogContext, 'expense'),
-          child: const ListTile(
-            leading: Icon(Icons.receipt_long_rounded),
-            title: Text('Catat pengeluaran'),
-          ),
-        ),
-      ],
-    ),
-  );
-  if (!context.mounted || choice == null) return;
-  final donation = choice == 'donation';
-  await showDialog<void>(
-    context: context,
-    builder: (_) => _SimpleEntryDialog(
-      title: donation ? 'Catat Donasi' : 'Catat Pengeluaran',
-      fields: donation
-          ? ['Nama donatur', 'Jenis donasi', 'Jumlah/nilai']
-          : ['Keterangan', 'Kategori', 'Jumlah', 'Tanggal'],
-    ),
-  );
 }
 
 Future<void> _transitionReport(
@@ -1766,7 +2399,7 @@ class _ModulePage extends StatelessWidget {
 
   final String title;
   final String addLabel;
-  final VoidCallback onAdd;
+  final VoidCallback? onAdd;
   final List<Widget> children;
 
   @override
@@ -1787,21 +2420,22 @@ class _ModulePage extends StatelessWidget {
                       fontWeight: FontWeight.w800,
                     )),
               ),
-              ElevatedButton.icon(
-                onPressed: onAdd,
-                icon: const Icon(Icons.add, size: 18),
-                label: Text(isMobile ? 'Tambah' : addLabel),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: const Color(0xFF0D7A5F),
-                  foregroundColor: Colors.white,
-                  elevation: 0,
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(8),
+              if (onAdd != null)
+                ElevatedButton.icon(
+                  onPressed: onAdd,
+                  icon: const Icon(Icons.add, size: 18),
+                  label: Text(isMobile ? 'Tambah' : addLabel),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: const Color(0xFF0D7A5F),
+                    foregroundColor: Colors.white,
+                    elevation: 0,
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 14, vertical: 14),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(8),
+                    ),
                   ),
                 ),
-              ),
             ],
           ),
           const SizedBox(height: 18),
@@ -1830,6 +2464,7 @@ class _DataCard extends StatelessWidget {
     required this.status,
     required this.statusPositive,
     this.actions = const [],
+    this.onTap,
   });
 
   final IconData icon;
@@ -1840,97 +2475,101 @@ class _DataCard extends StatelessWidget {
   final String status;
   final bool statusPositive;
   final List<Widget> actions;
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
     final isMobile = MediaQuery.sizeOf(context).width < 760;
-    return Container(
-      margin: const EdgeInsets.only(bottom: 8),
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: const Color(0xFFFCFDFC),
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: const Color(0xFFE9EFEC)),
-      ),
-      child: Row(
-        children: [
-          Container(
-            width: 42,
-            height: 42,
-            decoration: BoxDecoration(
-              color: statusPositive
-                  ? const Color(0xFFEAF5F0)
-                  : const Color(0xFFFFF1E6),
-              borderRadius: BorderRadius.circular(9),
-            ),
-            child: Icon(
-              icon,
-              color: statusPositive
-                  ? const Color(0xFF0D7A5F)
-                  : const Color(0xFFC66E32),
-              size: 20,
-            ),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(title,
-                    style: const TextStyle(
-                      color: Color(0xFF26342F),
-                      fontSize: 13,
-                      fontWeight: FontWeight.w800,
-                    )),
-                const SizedBox(height: 4),
-                Text('$subtitle  •  $category',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      color: Color(0xFF84958E),
-                      fontSize: 11,
-                    )),
-              ],
-            ),
-          ),
-          if (!isMobile) ...[
-            const SizedBox(width: 10),
-            SizedBox(
-              width: 130,
-              child: Text(meta,
-                  textAlign: TextAlign.right,
-                  style: const TextStyle(
-                    color: Color(0xFF667A72),
-                    fontSize: 11,
-                    fontWeight: FontWeight.w700,
-                  )),
-            ),
-          ],
-          const SizedBox(width: 10),
-          Container(
-            constraints: const BoxConstraints(maxWidth: 118),
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
-            decoration: BoxDecoration(
-              color: statusPositive
-                  ? const Color(0xFFEAF5F0)
-                  : const Color(0xFFFFF1E6),
-              borderRadius: BorderRadius.circular(20),
-            ),
-            child: Text(
-              status,
-              overflow: TextOverflow.ellipsis,
-              textAlign: TextAlign.center,
-              style: TextStyle(
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        margin: const EdgeInsets.only(bottom: 8),
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(
+          color: const Color(0xFFFCFDFC),
+          borderRadius: BorderRadius.circular(10),
+          border: Border.all(color: const Color(0xFFE9EFEC)),
+        ),
+        child: Row(
+          children: [
+            Container(
+              width: 42,
+              height: 42,
+              decoration: BoxDecoration(
+                color: statusPositive
+                    ? const Color(0xFFEAF5F0)
+                    : const Color(0xFFFFF1E6),
+                borderRadius: BorderRadius.circular(9),
+              ),
+              child: Icon(
+                icon,
                 color: statusPositive
                     ? const Color(0xFF0D7A5F)
                     : const Color(0xFFC66E32),
-                fontSize: 9,
-                fontWeight: FontWeight.w800,
+                size: 20,
               ),
             ),
-          ),
-          ...actions,
-        ],
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(title,
+                      style: const TextStyle(
+                        color: Color(0xFF26342F),
+                        fontSize: 13,
+                        fontWeight: FontWeight.w800,
+                      )),
+                  const SizedBox(height: 4),
+                  Text('$subtitle  •  $category',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        color: Color(0xFF84958E),
+                        fontSize: 11,
+                      )),
+                ],
+              ),
+            ),
+            if (!isMobile) ...[
+              const SizedBox(width: 10),
+              SizedBox(
+                width: 130,
+                child: Text(meta,
+                    textAlign: TextAlign.right,
+                    style: const TextStyle(
+                      color: Color(0xFF667A72),
+                      fontSize: 11,
+                      fontWeight: FontWeight.w700,
+                    )),
+              ),
+            ],
+            const SizedBox(width: 10),
+            Container(
+              constraints: const BoxConstraints(maxWidth: 118),
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+              decoration: BoxDecoration(
+                color: statusPositive
+                    ? const Color(0xFFEAF5F0)
+                    : const Color(0xFFFFF1E6),
+                borderRadius: BorderRadius.circular(20),
+              ),
+              child: Text(
+                status,
+                overflow: TextOverflow.ellipsis,
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  color: statusPositive
+                      ? const Color(0xFF0D7A5F)
+                      : const Color(0xFFC66E32),
+                  fontSize: 9,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+            ),
+            ...actions,
+          ],
+        ),
       ),
     );
   }
@@ -2078,7 +2717,11 @@ class _SimpleEntryDialogState extends State<_SimpleEntryDialog> {
     if (saved) {
       Navigator.of(context).pop();
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Data berhasil disimpan.')),
+        SnackBar(
+          content: Text(widget.title == 'Konfirmasi Transfer'
+              ? 'Konfirmasi donasi terkirim untuk ditinjau.'
+              : 'Data berhasil disimpan.'),
+        ),
       );
     } else {
       _showMessage(state.errorMessage ?? 'Data gagal disimpan.');

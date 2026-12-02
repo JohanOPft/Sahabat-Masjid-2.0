@@ -13,3 +13,9 @@ class ExpenseSerializer(serializers.ModelSerializer):
         if value <= 0:
             raise serializers.ValidationError("Jumlah pengeluaran harus lebih dari nol.")
         return value
+
+
+class PublicExpenseSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Expense
+        fields = ["id", "description", "category", "amount", "spent_at"]

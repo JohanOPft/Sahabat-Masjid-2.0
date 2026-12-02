@@ -2,6 +2,7 @@ from django.db import transaction
 from django.shortcuts import get_object_or_404
 from rest_framework import serializers, viewsets
 from rest_framework.decorators import action
+from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 
 from apps.accounts.permissions import MosqueStaffOnly, TakmirOnly
@@ -9,7 +10,7 @@ from apps.cash_management.models import CashMovement
 from apps.cash_management.services import record_movement
 from common.audit import record_audit
 from .models import Donation
-from .serializers import DonationSerializer
+from .serializers import DonationSerializer, PublicDonationSerializer
 
 
 class DonationViewSet(viewsets.ModelViewSet):
@@ -22,9 +23,22 @@ class DonationViewSet(viewsets.ModelViewSet):
     ordering_fields = ["donated_at", "created_at", "amount"]
 
     def get_permissions(self):
+        if self.action == "public_list":
+            return [AllowAny()]
         if self.action == "cancel":
             return [TakmirOnly()]
         return super().get_permissions()
+
+    @action(detail=False, methods=["get"], url_path="public")
+    def public_list(self, request):
+        queryset = Donation.objects.filter(status=Donation.Status.ACTIVE)
+        queryset = self.filter_queryset(queryset)
+        page = self.paginate_queryset(queryset)
+        if page is not None:
+            return self.get_paginated_response(
+                PublicDonationSerializer(page, many=True).data
+            )
+        return Response(PublicDonationSerializer(queryset, many=True).data)
 
     @transaction.atomic
     def perform_create(self, serializer):

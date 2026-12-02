@@ -10,7 +10,7 @@ class Command(BaseCommand):
         User = get_user_model()
         accounts = [
             ("takmir", "takmir@alikhlas.id", "takmir123", "TAKMIR", "Bapak Abdul"),
-            ("marbot", "marbot@alikhlas.id", "marbot123", "MARBOT", "Mas Risqon"),
+            ("admin", "admin@alikhlas.id", "admin123", "MARBOT", "Admin Masjid"),
         ]
         for username, email, password, role, full_name in accounts:
             user, created = User.objects.get_or_create(

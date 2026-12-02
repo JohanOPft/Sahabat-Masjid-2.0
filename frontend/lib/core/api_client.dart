@@ -1,5 +1,6 @@
 import 'package:dio/dio.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'dart:typed_data';
 
 class ApiClient {
   ApiClient({String? baseUrl})
@@ -133,6 +134,27 @@ class ApiClient {
   Future<Map<String, dynamic>> create(
       String path, Map<String, dynamic> data) async {
     final response = await dio.post(path, data: data);
+    return Map<String, dynamic>.from(response.data as Map);
+  }
+
+  Future<Map<String, dynamic>> upload(
+    String path,
+    Map<String, dynamic> data,
+    Uint8List bytes,
+    String filename, {
+    String fileField = 'proof',
+    String method = 'POST',
+  }) async {
+    final fields = <String, dynamic>{...data};
+    fields[fileField] = MultipartFile.fromBytes(bytes, filename: filename);
+    final response = await dio.request(
+      path,
+      data: FormData.fromMap(fields),
+      options: Options(
+        method: method,
+        contentType: Headers.multipartFormDataContentType,
+      ),
+    );
     return Map<String, dynamic>.from(response.data as Map);
   }
 

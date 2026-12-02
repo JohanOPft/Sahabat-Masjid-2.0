@@ -21,3 +21,9 @@ class CashAccountSerializer(serializers.ModelSerializer):
     class Meta:
         model = CashAccount
         fields = ["code", "name", "balance", "updated_at"]
+
+
+class PublicCashMovementSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = CashMovement
+        fields = ["direction", "amount", "created_at"]

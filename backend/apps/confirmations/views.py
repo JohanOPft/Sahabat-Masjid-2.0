@@ -44,20 +44,27 @@ class DonationConfirmationViewSet(viewsets.ModelViewSet):
             )
         donation = Donation.objects.create(
             donor_name=confirmation.sender_name,
-            donation_type=Donation.Type.MONEY,
+            is_anonymous=not confirmation.sender_name,
+            donation_type=confirmation.donation_type,
             amount=confirmation.amount,
+            estimated_value=confirmation.estimated_value,
+            description=confirmation.description
+            or f"Donasi terverifikasi {confirmation.reference_code}",
+            payment_method=confirmation.payment_method,
+            portion_count=confirmation.portion_count,
+            activity=confirmation.activity,
             donated_at=confirmation.transfer_date,
-            description=f"Transfer terverifikasi {confirmation.reference_code}",
             confirmation=confirmation,
         )
-        record_movement(
-            direction=CashMovement.Direction.IN,
-            amount=donation.amount,
-            source="donation",
-            source_id=donation.pk,
-            description=donation.description,
-            actor=request.user,
-        )
+        if donation.donation_type == Donation.Type.MONEY:
+            record_movement(
+                direction=CashMovement.Direction.IN,
+                amount=donation.amount,
+                source="donation",
+                source_id=donation.pk,
+                description=donation.description,
+                actor=request.user,
+            )
         confirmation.status = DonationConfirmation.Status.VERIFIED
         confirmation.verified_by = request.user
         confirmation.reviewed_at = timezone.now()

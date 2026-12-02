@@ -2,6 +2,7 @@ from django.db import transaction
 from django.shortcuts import get_object_or_404
 from rest_framework import serializers, viewsets
 from rest_framework.decorators import action
+from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 
 from apps.accounts.permissions import MosqueStaffOnly, TakmirOnly
@@ -9,7 +10,7 @@ from apps.cash_management.models import CashMovement
 from apps.cash_management.services import record_movement
 from common.audit import record_audit
 from .models import Expense
-from .serializers import ExpenseSerializer
+from .serializers import ExpenseSerializer, PublicExpenseSerializer
 
 
 class ExpenseViewSet(viewsets.ModelViewSet):
@@ -25,6 +26,22 @@ class ExpenseViewSet(viewsets.ModelViewSet):
         if self.action == "cancel":
             return [TakmirOnly()]
         return super().get_permissions()
+
+    @action(
+        detail=False,
+        methods=["get"],
+        url_path="public",
+        permission_classes=[AllowAny],
+    )
+    def public_list(self, request):
+        queryset = Expense.objects.filter(status=Expense.Status.ACTIVE).order_by(
+            "-spent_at", "-created_at"
+        )
+        page = self.paginate_queryset(queryset)
+        if page is not None:
+            data = PublicExpenseSerializer(page, many=True).data
+            return self.get_paginated_response(data)
+        return Response(PublicExpenseSerializer(queryset, many=True).data)
 
     @transaction.atomic
     def perform_create(self, serializer):
