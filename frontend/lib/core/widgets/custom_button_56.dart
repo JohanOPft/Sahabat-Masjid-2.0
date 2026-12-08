@@ -36,7 +36,7 @@ class CustomButton56 extends StatelessWidget {
         style: ElevatedButton.styleFrom(
           backgroundColor: bg,
           foregroundColor: fg,
-          disabledBackgroundColor: bg.withOpacity(0.6),
+          disabledBackgroundColor: bg.withValues(alpha: 0.6),
           elevation: 2,
           shadowColor: Colors.black26,
           shape: RoundedRectangleBorder(

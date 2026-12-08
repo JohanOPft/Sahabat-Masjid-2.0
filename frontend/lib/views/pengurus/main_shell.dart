@@ -1,8 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import '../../widgets/custom_bottom_nav.dart';
-import '../../../providers/auth_provider.dart';
+import '../../core/widgets/custom_bottom_nav.dart';
+import '../../providers/auth_provider.dart';
 import 'dashboard_screen.dart';
+import 'activity_list_screen.dart';
+import 'report_screen.dart';
+import 'donation_list_screen.dart';
 
 class MainShell extends StatefulWidget {
   const MainShell({super.key});
@@ -14,13 +17,13 @@ class MainShell extends StatefulWidget {
 class _MainShellState extends State<MainShell> {
   int _currentIndex = 0;
 
-  // Placeholder untuk tab lainnya
+  // 5 Tab untuk Pengurus (Termasuk Kas)
   final List<Widget> _screens = [
-    const DashboardScreen(),
-    const Center(child: Text('Halaman Kegiatan (Segera Hadir)')),
-    const Center(child: Text('Halaman Donasi (Segera Hadir)')),
-    const Center(child: Text('Halaman Kas (Segera Hadir)')),
-    const Center(child: Text('Halaman Laporan (Segera Hadir)')),
+    const DashboardScreen(), // Tab 0
+    const ActivityListScreen(), // Tab 1
+    const DonationListScreen(), //
+    const Center(child: Text('Halaman Kas (Segera Hadir)')), // Tab 3
+    const ReportScreen(), // Tab 4
   ];
 
   @override
@@ -28,10 +31,9 @@ class _MainShellState extends State<MainShell> {
     final user = context.watch<AuthProvider>().user;
     final isTakmir = user?.isTakmir ?? false;
 
-    // Karena jika MARBOT tidak punya halaman Kas,
-    // kita perlu menyesuaikan list screen agar sesuai index tab
-    final actualScreens = isTakmir 
-        ? _screens 
+    // Logika: Jika MARBOT, tab Kas (index 3) dihilangkan
+    final actualScreens = isTakmir
+        ? _screens
         : [_screens[0], _screens[1], _screens[2], _screens[4]];
 
     return Scaffold(

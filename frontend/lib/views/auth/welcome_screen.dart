@@ -1,9 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
-import '../../constants/app_colors.dart';
-import '../../constants/app_spacing.dart';
-import '../../constants/app_text_styles.dart';
-import '../../widgets/custom_button_56.dart';
+
+import '../../core/constants/app_colors.dart';
+import '../../core/constants/app_spacing.dart';
+import '../../core/constants/app_text_styles.dart';
+import '../../core/widgets/custom_button_56.dart';
 
 class WelcomeScreen extends StatelessWidget {
   const WelcomeScreen({super.key});
@@ -28,11 +29,9 @@ class WelcomeScreen extends StatelessWidget {
                   child: Column(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      // Logo
-                      _LogoWidget(),
+                      const _LogoWidget(),
                       const SizedBox(height: AppSpacing.xl),
 
-                      // Judul
                       Text(
                         'SAHABAT MASJID',
                         textAlign: TextAlign.center,
@@ -40,7 +39,6 @@ class WelcomeScreen extends StatelessWidget {
                       ),
                       const SizedBox(height: AppSpacing.sm),
 
-                      // Subjudul
                       Text(
                         'Transparan, Amanah, dan Memudahkan Jamaah',
                         textAlign: TextAlign.center,
@@ -48,7 +46,6 @@ class WelcomeScreen extends StatelessWidget {
                       ),
                       const SizedBox(height: AppSpacing.xxxl),
 
-                      // Tombol 1 — Masuk Pengurus
                       CustomButton56(
                         label: 'Masuk sebagai Pengurus Masjid',
                         backgroundColor: AppColors.white,
@@ -57,7 +54,6 @@ class WelcomeScreen extends StatelessWidget {
                       ),
                       const SizedBox(height: AppSpacing.lg),
 
-                      // Tombol 2 — Lanjut Jamaah/Donatur
                       CustomButton56(
                         label: 'Lanjut sebagai Jamaah / Donatur',
                         backgroundColor: AppColors.white,
@@ -79,6 +75,8 @@ class WelcomeScreen extends StatelessWidget {
 
 /// Logo bulat — fallback Icons.mosque kalau asset belum ada
 class _LogoWidget extends StatelessWidget {
+  const _LogoWidget();
+
   @override
   Widget build(BuildContext context) {
     return Container(
@@ -89,19 +87,19 @@ class _LogoWidget extends StatelessWidget {
         shape: BoxShape.circle,
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withOpacity(0.15),
+            color: Colors.black.withValues(alpha: 0.15),
             blurRadius: 12,
             offset: const Offset(0, 4),
           ),
         ],
       ),
       child: ClipOval(
-        child: Padding(
-          padding: const EdgeInsets.all(4),
-          child: Image.asset(
-            'assets/images/logo_masjid.png',
-            fit: BoxFit.contain,
-            errorBuilder: (_, __, ___) => const Icon(
+        child: Image.asset(
+          'assets/images/logo_masjid.jpg.jpeg',
+          fit: BoxFit.cover,
+          errorBuilder: (_, __, ___) => const Padding(
+            padding: EdgeInsets.all(20),
+            child: Icon(
               Icons.mosque,
               size: 56,
               color: AppColors.primary,

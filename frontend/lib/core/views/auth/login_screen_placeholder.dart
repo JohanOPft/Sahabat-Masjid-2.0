@@ -97,7 +97,7 @@ class _LoginScreenPlaceholderState extends State<LoginScreenPlaceholder> {
                           child: Padding(
                             padding: const EdgeInsets.all(4),
                             child: Image.asset(
-                              'assets/images/logo_masjid.png',
+                              'assets/images/logo_masjid.jpg.jpeg',
                               fit: BoxFit.contain,
                               errorBuilder: (_, __, ___) => const Icon(
                                 Icons.mosque,
@@ -215,7 +215,7 @@ class _LoginScreenPlaceholderState extends State<LoginScreenPlaceholder> {
                         width: double.infinity,
                         padding: const EdgeInsets.all(AppSpacing.md),
                         decoration: BoxDecoration(
-                          color: AppColors.amber.withOpacity(0.2),
+                          color: AppColors.amber.withValues(alpha:0.2),
                           borderRadius: BorderRadius.circular(12),
                           border: Border.all(color: AppColors.amber),
                         ),
